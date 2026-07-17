@@ -1,0 +1,18 @@
+{
+  "name": "sdd-engineering",
+  "version": "1.0.0",
+  "description": "Spec-Driven Development Engineering: the SPEC -> PLAN -> implement -> verify -> retro loop as four handoff agents (Spec Creator, Implementation Planner, Implementer, Plan Verifier) plus the Run Plan skill and the Retro workflow.",
+  "author": {
+    "name": "Vadym Poltoratskyi",
+    "url": "https://github.com/VadimPoltoratskiy"
+  },
+  "homepage": "https://github.com/VadimPoltoratskiy/dev-digest-ai-marketplace/tree/main/plugins/sdd-engineering",
+  "license": "MIT",
+  "keywords": ["sdd", "spec-driven", "planning", "agents", "workflow", "verification"],
+  "compatibility": "Claude Code >= 2.0",
+  "dependencies": [
+    "engineering-paved-path@^1.0.0",
+    "research-tools@^1.0.0",
+    "architecture-review@^1.0.0"
+  ]
+}

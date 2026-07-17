@@ -1,0 +1,18 @@
+# Code owners — who reviews changes and who may cut a release.
+# The last matching pattern wins. A code owner's review is required to merge.
+
+# Default owner for everything in the repo.
+*                               @VadimPoltoratskiy
+
+# Governance & release-critical files — owner review required.
+/.claude-plugin/                @VadimPoltoratskiy
+/docs/                          @VadimPoltoratskiy
+/scripts/                       @VadimPoltoratskiy
+/.github/                       @VadimPoltoratskiy
+/CODEOWNERS                     @VadimPoltoratskiy
+
+# Per-plugin ownership. Add co-maintainers here as plugins gain separate owners.
+/plugins/engineering-paved-path/ @VadimPoltoratskiy
+/plugins/sdd-engineering/        @VadimPoltoratskiy
+/plugins/research-tools/         @VadimPoltoratskiy
+/plugins/architecture-review/    @VadimPoltoratskiy

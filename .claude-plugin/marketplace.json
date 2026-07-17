@@ -1,0 +1,49 @@
+{
+  "name": "dev-digest-ai-marketplace",
+  "owner": {
+    "name": "Vadym Poltoratskyi",
+    "url": "https://github.com/VadimPoltoratskiy"
+  },
+  "metadata": {
+    "description": "A Claude Code plugin marketplace for Spec-Driven Development Engineering, extracted from the DevDigest project. Plugins share one dependency plugin of reusable engineering skills.",
+    "repository": "https://github.com/VadimPoltoratskiy/dev-digest-ai-marketplace"
+  },
+  "plugins": [
+    {
+      "name": "engineering-paved-path",
+      "source": "./plugins/engineering-paved-path",
+      "description": "Reusable, on-demand engineering skills (architecture, testing, security, stack best-practices) that the other plugins depend on as a single source of truth. Skills only — no agents or commands.",
+      "version": "1.0.0",
+      "author": { "name": "Vadym Poltoratskyi", "url": "https://github.com/VadimPoltoratskiy" },
+      "keywords": ["standards", "best-practices", "skills", "reference", "architecture", "testing", "security"],
+      "dependencies": []
+    },
+    {
+      "name": "sdd-engineering",
+      "source": "./plugins/sdd-engineering",
+      "description": "Spec-Driven Development Engineering: the SPEC -> PLAN -> implement -> verify -> retro loop as four agents, the Run Plan skill, and the Retro workflow.",
+      "version": "1.0.0",
+      "author": { "name": "Vadym Poltoratskyi", "url": "https://github.com/VadimPoltoratskiy" },
+      "keywords": ["sdd", "spec-driven", "planning", "agents", "workflow", "verification"],
+      "dependencies": ["engineering-paved-path@^1.0.0", "research-tools@^1.0.0", "architecture-review@^1.0.0"]
+    },
+    {
+      "name": "research-tools",
+      "source": "./plugins/research-tools",
+      "description": "Read-only research agents (Researcher, Brainstorm, Doc Writer) that gather grounded, cited context before specs and plans.",
+      "version": "1.0.0",
+      "author": { "name": "Vadym Poltoratskyi", "url": "https://github.com/VadimPoltoratskiy" },
+      "keywords": ["research", "web", "codebase", "investigation", "brainstorm", "docs"],
+      "dependencies": ["engineering-paved-path@^1.0.0"]
+    },
+    {
+      "name": "architecture-review",
+      "source": "./plugins/architecture-review",
+      "description": "A read-only Architecture Reviewer agent that checks changes against layer boundaries, placement rules, RSC boundaries, and security patterns.",
+      "version": "1.0.0",
+      "author": { "name": "Vadym Poltoratskyi", "url": "https://github.com/VadimPoltoratskiy" },
+      "keywords": ["architecture", "review", "onion", "layers", "boundaries", "security"],
+      "dependencies": ["engineering-paved-path@^1.0.0"]
+    }
+  ]
+}

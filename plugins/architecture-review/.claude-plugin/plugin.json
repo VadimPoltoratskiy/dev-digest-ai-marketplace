@@ -1,0 +1,14 @@
+{
+  "name": "architecture-review",
+  "version": "1.0.0",
+  "description": "A read-only Architecture Reviewer agent that checks a code change against layer boundaries (onion architecture), frontend placement rules, RSC boundaries, and security patterns, and returns a structured finding report. Never modifies files.",
+  "author": {
+    "name": "Vadym Poltoratskyi",
+    "url": "https://github.com/VadimPoltoratskiy"
+  },
+  "homepage": "https://github.com/VadimPoltoratskiy/dev-digest-ai-marketplace/tree/main/plugins/architecture-review",
+  "license": "MIT",
+  "keywords": ["architecture", "review", "onion", "layers", "boundaries", "security"],
+  "compatibility": "Claude Code >= 2.0",
+  "dependencies": ["engineering-paved-path@^1.0.0"]
+}

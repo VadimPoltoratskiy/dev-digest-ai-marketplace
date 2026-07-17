@@ -1,0 +1,14 @@
+{
+  "name": "engineering-paved-path",
+  "version": "1.0.0",
+  "description": "The team's paved path: a library of reusable, on-demand engineering skills — architecture, testing, security, and stack best-practices — that other plugins depend on as a single source of truth. No agents or commands; skills only.",
+  "author": {
+    "name": "Vadym Poltoratskyi",
+    "url": "https://github.com/VadimPoltoratskiy"
+  },
+  "homepage": "https://github.com/VadimPoltoratskiy/dev-digest-ai-marketplace/tree/main/plugins/engineering-paved-path",
+  "license": "MIT",
+  "keywords": ["standards", "best-practices", "skills", "reference", "architecture", "testing", "security"],
+  "compatibility": "Claude Code >= 2.0",
+  "dependencies": []
+}
