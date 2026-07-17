@@ -1,0 +1,57 @@
+name: release
+
+# Publishes a GitHub Release when a per-plugin tag is pushed. Tag convention:
+# {plugin-name}--v{version}, e.g. sdd-engineering--v1.0.0. The tag is the immutable
+# pointer to the exact commit SHA; this workflow attaches release notes from that
+# plugin's CHANGELOG.md. A tag-triggered workflow runs the workflow file as it exists
+# at the tagged commit, so this file must be present in the commit each tag points to.
+
+on:
+  push:
+    tags:
+      - "*--v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build release notes from CHANGELOG
+        id: notes
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          PLUGIN="${TAG%%--v*}"
+          VERSION="${TAG##*--v}"
+          FILE="plugins/${PLUGIN}/CHANGELOG.md"
+          if [ ! -f "$FILE" ]; then
+            echo "::error::No CHANGELOG for plugin '${PLUGIN}' at ${FILE}"
+            exit 1
+          fi
+          # Extract the "## [VERSION]" section up to (not including) the next "## " heading.
+          awk -v v="## [${VERSION}]" '
+            index($0, v) == 1 { f = 1; print; next }
+            f && /^## / { f = 0 }
+            f { print }
+          ' "$FILE" > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::No changelog section '## [${VERSION}]' found in ${FILE}"
+            exit 1
+          fi
+          echo "plugin=${PLUGIN}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "----- release notes -----"
+          cat release-notes.md
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${{ steps.notes.outputs.plugin }} v${{ steps.notes.outputs.version }}" \
+            --notes-file release-notes.md \
+            --verify-tag
