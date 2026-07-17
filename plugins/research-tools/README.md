@@ -7,6 +7,8 @@ written. They investigate, cite, and report — they never modify files.
 /plugin install research-tools@dev-digest-ai-marketplace
 ```
 
+Update later with `/plugin update research-tools@dev-digest-ai-marketplace`.
+
 Depends on [`engineering-paved-path`](../engineering-paved-path) (e.g. `mermaid-diagram`
 for diagrams in reports).
 
