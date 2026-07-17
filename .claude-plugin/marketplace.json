@@ -22,7 +22,7 @@
       "name": "sdd-engineering",
       "source": "./plugins/sdd-engineering",
       "description": "Spec-Driven Development Engineering: the SPEC -> PLAN -> implement -> verify -> retro loop as four agents, the Run Plan skill, and the Retro workflow.",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": { "name": "Vadym Poltoratskyi", "url": "https://github.com/VadimPoltoratskiy" },
       "keywords": ["sdd", "spec-driven", "planning", "agents", "workflow", "verification"],
       "dependencies": ["engineering-paved-path@^1.0.0", "research-tools@^1.0.0", "architecture-review@^1.0.0"]

@@ -3,7 +3,7 @@
     "live": "green",
     "green": {
       "engineering-paved-path": "1.0.0",
-      "sdd-engineering": "1.0.0",
+      "sdd-engineering": "1.1.0",
       "research-tools": "1.0.0",
       "architecture-review": "1.0.0"
     },

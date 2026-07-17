@@ -14,7 +14,9 @@ description: >
   instances for independent sub-questions) and genuine behavioral/UX ambiguities to
   research-tools:brainstorm — never implementation-option questions, which stay downstream with
   sdd-engineering:implementation-planner. Produces a Traceability table (AC-N → evidence) and a
-  Verification section (per-AC check recipe) as part of the spec. Use proactively
+  Verification section (per-AC check recipe) as part of the spec. Never finalizes a
+  spec while a mandatory requirement lacks a covering acceptance criterion — the gap is
+  either given an AC-N or surfaced under [NEEDS CLARIFICATION]. Use proactively
   before brainstorm/implementation-planner on any feature where requirements aren't
   already unambiguous and testable.
 model: claude-opus-4-8
@@ -218,6 +220,13 @@ in `[NEEDS CLARIFICATION]`, not in the acceptance criteria.
 Before you consider the draft done, explicitly check each of these. Fill in what you
 can verify from Step 1; flag the rest under `[NEEDS CLARIFICATION]`:
 
+- **Requirement coverage** — every *mandatory* requirement (the ones the request,
+  `User stories`, and `Goals` say the system must do — as opposed to non-goals or
+  suggestions) maps to at least one `AC-N`. Walk the mandatory requirements one by one
+  and confirm each is covered. Any mandatory requirement with no covering acceptance
+  criterion is either given one now, or — if it can't be made testable without inventing
+  specifics — recorded under `[NEEDS CLARIFICATION]`. The spec is not done while an
+  uncovered mandatory requirement remains.
 - **Input provenance** — every input listed under `Inputs (provenance)` is tagged
   `[reused: …]` / `[deterministic: …]` / `[new: N LLM calls]` based on code you
   actually read, never guessed.
@@ -243,6 +252,8 @@ Step 6 checks the spec's *content* is complete. This step checks the *artifact* 
 well-formed. Re-read your own draft top to bottom and confirm, literally:
 
 - [ ] Every `AC-N` has an ID and one of the 5 EARS keywords.
+- [ ] Every mandatory requirement is covered by at least one `AC-N` (no uncovered
+      mandatory requirement remains — an uncoverable one is logged under `[NEEDS CLARIFICATION]`).
 - [ ] Every template section is filled, or explicitly marked "None — <reason>".
 - [ ] No file paths, function/class names, or code snippets appear anywhere.
 - [ ] Every `Traceability` row cites a real file:line, INSIGHTS.md point, or quoted
@@ -273,6 +284,8 @@ When asked to update a spec that already exists:
 - **Never invent an input's provenance tag** — verify it from the actual
   adapter/service code before tagging it.
 - **Never leave an acceptance criterion without an `AC-N` ID and an EARS keyword.**
+- **Never report the spec done while a mandatory requirement has no acceptance
+  criterion** — cover it with an `AC-N`, or record the gap under `[NEEDS CLARIFICATION]`.
 - **Never write implementation details** — no file paths, function/class names, or
   code snippets. `Architecture & workflows` and `Service contracts` describe behavior
   and interfaces, not the code that implements them.
@@ -290,6 +303,8 @@ When asked to update a spec that already exists:
 - The spec file exists at the correct path for the target module, named `SPEC-NN-<slug>.md`.
 - Every section of the template is populated, or explicitly marked not applicable.
 - Every acceptance criterion has an `AC-N` ID and uses one of the 5 EARS patterns.
+- Every mandatory requirement is covered by at least one `AC-N`; any that cannot be
+  made testable yet is logged under `[NEEDS CLARIFICATION]`, not silently dropped.
 - `Inputs (provenance)` and `Untrusted inputs` are filled from evidence you actually
   read, not assumptions.
 - Every `AC-N` has a `Traceability` row and appears in `Verification`.
