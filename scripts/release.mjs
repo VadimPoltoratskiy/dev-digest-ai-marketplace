@@ -12,6 +12,8 @@
 //
 //   node scripts/release.mjs status                         print the ledger + any drift
 //   node scripts/release.mjs --check                        validate ledger <-> manifests, exit non-zero on drift
+//   node scripts/release.mjs bump <plugin> <version>        set a plugin's stable version (green advances, blue keeps
+//                                        [--notes-file <f>]  the prior known-good); used by release-on-main auto-patch
 //   node scripts/release.mjs canary <plugin> <version>      set a plugin to a pre-release version (for the canary branch)
 //   node scripts/release.mjs promote <plugin>               blue-green flip: take the candidate version to stable
 //   node scripts/release.mjs rollback <plugin> [version]    revert a plugin to a known-good version (default: blue)
@@ -185,6 +187,38 @@ function cmdStatus(state) {
   else console.log("\nNo drift: ledger and manifests are consistent.");
 }
 
+function cmdBump(state, plugin, version, notesFile) {
+  const { mk, ch, names } = state;
+  if (!names.includes(plugin)) die(`unknown plugin "${plugin}"`);
+  if (!version) die("usage: release bump <plugin> <version> [--notes-file <path>]");
+
+  // Advance stable green to the new version; keep the outgoing green as blue (rollback target).
+  // Per-plugin (unlike promote, which snapshots all of green) so other plugins' rollback pins stand.
+  const stable = ch.stable;
+  stable.green = stable.green || {};
+  stable.blue = stable.blue || {};
+  const oldGreen = stable.green[plugin];
+  if (oldGreen !== undefined) stable.blue[plugin] = oldGreen;
+  stable.green[plugin] = version;
+  stable.live = "green";
+  writeJSON(CH_PATH, ch);
+
+  setPluginJsonVersion(pluginManifestPath(mk, plugin), version);
+  setMarketplaceVersion(plugin, version);
+
+  const body = notesFile && existsSync(notesFile)
+    ? read(notesFile).trim()
+    : `Release ${version}.`;
+  const dir = pluginDir(mk, plugin);
+  prependChangelog(join(dir, "CHANGELOG.md"), version, body);
+  gitAdd([CH_PATH, MK_PATH, pluginManifestPath(mk, plugin), join(dir, "CHANGELOG.md")]);
+
+  const tag = tagFor(plugin, version);
+  console.log(`bump: ${plugin} set to ${version} (green); previous known-good kept as blue.`);
+  console.log(`Next: commit, then tag the release:`);
+  console.log(`  git tag ${tag} && git push origin ${tag}${tagExists(tag) ? "   (tag already exists)" : ""}`);
+}
+
 function cmdCanary(state, plugin, version) {
   const { mk, ch, names } = state;
   if (!names.includes(plugin)) die(`unknown plugin "${plugin}"`);
@@ -271,18 +305,26 @@ function cmdRollback(state, plugin, version, deleteTag) {
 
 // ---------- dispatch ----------
 const argv = process.argv.slice(2);
-const flags = new Set(argv.filter((a) => a.startsWith("--")));
-const args = argv.filter((a) => !a.startsWith("--"));
+// Pull the value-taking option out first, then split remaining flags from positionals.
+let notesFile = null;
+const rest = [];
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i] === "--notes-file") { notesFile = argv[++i]; continue; }
+  rest.push(argv[i]);
+}
+const flags = new Set(rest.filter((a) => a.startsWith("--")));
+const args = rest.filter((a) => !a.startsWith("--"));
 const cmd = flags.has("--check") ? "check" : args[0];
 const state = load();
 
 switch (cmd) {
   case "check": cmdCheck(state); break;
   case "status": cmdStatus(state); break;
+  case "bump": cmdBump(state, args[1], args[2], notesFile); break;
   case "canary": cmdCanary(state, args[1], args[2]); break;
   case "promote": cmdPromote(state, args[1]); break;
   case "rollback": cmdRollback(state, args[1], args[2], flags.has("--delete-tag")); break;
   default:
-    console.error("usage: release.mjs <status|--check|canary|promote|rollback> [args]");
+    console.error("usage: release.mjs <status|--check|bump|canary|promote|rollback> [args]");
     process.exit(2);
 }
