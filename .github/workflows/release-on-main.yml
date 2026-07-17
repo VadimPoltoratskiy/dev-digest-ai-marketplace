@@ -1,17 +1,26 @@
 name: release-on-main
 
-# Closes the release loop for merges to main. For every plugin declared in
-# marketplace.json whose {name}--v{version} tag does not yet exist, this creates that
-# tag at the merge commit and publishes a GitHub Release from the plugin's CHANGELOG.
-# So the flow is: bump a plugin's version in a PR (e.g. via `scripts/release.mjs`),
-# merge to main, and the release is cut automatically. Plugins whose version is
-# unchanged already have their tag and are skipped — that is why an infra-only merge
-# (no version bump) produces no release.
+# Closes the release loop for merges to main, two ways:
 #
-# Self-contained on purpose: a tag pushed with the default GITHUB_TOKEN does NOT
-# trigger tag-listening workflows, so we do not rely on release.yml here — we create
-# both the tag and the release in this job. release.yml remains the path for tags
-# pushed by a human/PAT (manual and canary/promote flows).
+#   1. Auto-patch: for a plugin whose files changed since its last tag but whose version
+#      was NOT bumped in the PR, bump the patch version (x.y.Z -> x.y.Z+1), commit the
+#      manifests + CHANGELOG back to main, then tag and publish a Release.
+#   2. Release-as-is: for a plugin whose version WAS already bumped (manual edit, or
+#      canary/promote) so its {name}--v{version} tag does not exist yet, just tag and
+#      release the current version — no auto-bump on top.
+#
+# Plugins whose content is unchanged and already tagged are skipped, so an infra-only
+# merge produces nothing.
+#
+# The version bump is written back with `scripts/release.mjs bump`, which keeps
+# plugin.json, marketplace.json and channels.json in sync (build-index --check enforces
+# this). The bot's own commit is authored by github-actions[bot]; the job's `if` guard
+# skips that commit so we don't loop — while pages.yml / site-build.yml (also push:main)
+# still run on it to rebuild and validate the index.
+#
+# Self-contained on purpose: a tag pushed with GITHUB_TOKEN does NOT trigger tag-listening
+# workflows, so we create both the tag and the release here. release.yml remains the path
+# for tags pushed by a human/PAT.
 
 on:
   push:
@@ -26,20 +35,26 @@ concurrency:
 
 jobs:
   release:
+    # Don't re-trigger on the version-bump commit this job pushes back to main.
+    if: ${{ github.event.head_commit.author.name != 'github-actions[bot]' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # need full history + all tags to detect version bumps
+          fetch-depth: 0 # need full history + all tags to detect per-plugin changes
 
-      - name: Tag & release bumped plugins
+      - name: Auto-patch, tag & release changed plugins
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git fetch --tags --quiet
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           MK=.claude-plugin/marketplace.json
+          WORK="$(mktemp -d)"
+
           notes_of() { # $1=changelog file, $2=version -> section body on stdout
             awk -v v="## [$2]" '
               index($0, v) == 1 { f = 1; print; next }
@@ -48,43 +63,73 @@ jobs:
             ' "$1"
           }
 
-          # Pass 1: validate every plugin that needs a tag before pushing anything,
-          # so a missing CHANGELOG section fails the run without leaving partial tags.
-          pending=()
+          # Pass 1: decide per plugin. `to_release` holds "name<TAB>version<TAB>changelog".
+          # For an auto-patch, we run the bump now (stages files) so its CHANGELOG section exists.
+          to_release=""
+          bumped=""
           while IFS=$'\t' read -r name version source; do
+            dir="${source#./}"
+            file="${dir}/CHANGELOG.md"
             tag="${name}--v${version}"
-            if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null 2>&1; then
-              echo "skip ${tag} (already released)"
+
+            if ! git rev-parse -q --verify "refs/tags/${tag}" >/dev/null 2>&1; then
+              # Version bumped upstream but never released -> release it as-is.
+              if [ ! -f "$file" ] || [ -z "$(notes_of "$file" "$version")" ]; then
+                echo "::error::${name}: version ${version} has no '## [${version}]' section in ${file}"; exit 1
+              fi
+              echo "release-as-is: ${tag}"
+              to_release+="${name}"$'\t'"${version}"$'\t'"${file}"$'\n'
               continue
             fi
-            file="${source#./}/CHANGELOG.md"
-            if [ ! -f "$file" ]; then
-              echo "::error::${name}: no CHANGELOG at ${file}"; exit 1
+
+            # Tag exists: released. Did the plugin change since?
+            if git diff --quiet "${tag}" HEAD -- "$dir"; then
+              echo "skip: ${name} unchanged since ${tag}"
+              continue
             fi
-            if [ -z "$(notes_of "$file" "$version")" ]; then
-              echo "::error::${name}: version bumped to ${version} but no '## [${version}]' section in ${file}"; exit 1
+
+            # Auto-patch bump.
+            IFS='.' read -r major minor patch <<< "$version"
+            case "$major$minor$patch" in
+              *[!0-9]*) echo "::error::${name}: cannot auto-bump non-numeric version ${version}"; exit 1 ;;
+            esac
+            newv="${major}.${minor}.$((patch + 1))"
+            newtag="${name}--v${newv}"
+            if git rev-parse -q --verify "refs/tags/${newtag}" >/dev/null 2>&1; then
+              echo "::error::${name}: computed ${newtag} already exists"; exit 1
             fi
-            pending+=("${name}|${version}|${file}")
+
+            notesf="${WORK}/${name}.notes"
+            git log "${tag}..HEAD" --format='- %s' -- "$dir" > "$notesf"
+            [ -s "$notesf" ] || echo "- Patch release ${newv}." > "$notesf"
+
+            node scripts/release.mjs bump "$name" "$newv" --notes-file "$notesf"
+            echo "auto-patch: ${name} ${version} -> ${newv}"
+            to_release+="${name}"$'\t'"${newv}"$'\t'"${file}"$'\n'
+            bumped+="${name}@${newv} "
           done < <(jq -r '.plugins[] | [.name, .version, .source] | @tsv' "$MK")
 
-          if [ ${#pending[@]} -eq 0 ]; then
-            echo "No version bumps to tag."
+          if [ -z "$to_release" ]; then
+            echo "Nothing to release."
             exit 0
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Commit the auto-patch changes (if any) back to main, then tag from that commit.
+          if [ -n "$bumped" ] && ! git diff --cached --quiet; then
+            git commit -m "chore(release): ${bumped% }"
+            git push origin HEAD:main
+          fi
 
-          # Pass 2: tag + release each pending plugin at the current (merge) commit.
-          for entry in "${pending[@]}"; do
-            IFS='|' read -r name version file <<< "$entry"
+          # Tag + publish every plugin that needs a release, from the final HEAD.
+          printf '%s' "$to_release" | while IFS=$'\t' read -r name version file; do
+            [ -n "$name" ] || continue
             tag="${name}--v${version}"
-            notes_of "$file" "$version" > release-notes.md
+            notes_of "$file" "$version" > "${WORK}/release-notes.md"
             git tag -a "$tag" -m "${name} v${version}"
             git push origin "$tag"
             gh release create "$tag" \
               --title "${name} v${version}" \
-              --notes-file release-notes.md \
+              --notes-file "${WORK}/release-notes.md" \
               --verify-tag
             echo "released ${tag}"
           done

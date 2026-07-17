@@ -41,6 +41,27 @@ git tag sdd-engineering--v1.1.0
 git push origin sdd-engineering--v1.1.0
 ```
 
+## Automatic releases on merge to `main`
+
+The **`release-on-main`** workflow closes the loop so a merge publishes a release without a
+manual tag push:
+
+- **Auto-patch** — if a plugin's files changed since its last tag but its version was *not*
+  bumped in the PR, the workflow bumps the **PATCH** (`x.y.Z` → `x.y.Z+1`) via
+  `node scripts/release.mjs bump`, commits the updated `plugin.json` / `marketplace.json` /
+  `channels.json` / `CHANGELOG.md` back to `main` (a `github-actions[bot]` commit whose notes
+  are the plugin's commit subjects), then tags and publishes the Release.
+- **Release-as-is** — if a version *was* bumped in the PR (a manual edit, or `canary` → `promote`)
+  so its `<plugin>--v<version>` tag doesn't exist yet, the workflow just tags and releases that
+  version — no extra bump.
+- **Skip** — plugins whose content is unchanged and already tagged are left alone, so an
+  infra-only merge (nothing under `plugins/`) releases nothing.
+
+MINOR and MAJOR bumps stay deliberate: set the target version in the PR (edit the manifests via
+`scripts/release.mjs`, or use `canary` → `promote`) and the workflow releases exactly that. The
+bot's own commit is skipped by the workflow's author guard, so it never loops; `pages` and
+`site-build` still run on it to rebuild and validate the index.
+
 ## Dependencies & version constraints
 
 Plugins declare dependencies on each other with a **version range** in `plugin.json`, e.g.
