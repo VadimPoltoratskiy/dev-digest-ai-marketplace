@@ -31,7 +31,7 @@
       "name": "research-tools",
       "source": "./plugins/research-tools",
       "description": "Read-only research agents (Researcher, Brainstorm, Doc Writer) that gather grounded, cited context before specs and plans.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": { "name": "Vadym Poltoratskyi", "url": "https://github.com/VadimPoltoratskiy" },
       "keywords": ["research", "web", "codebase", "investigation", "brainstorm", "docs"],
       "dependencies": ["engineering-paved-path@^1.0.0"]
