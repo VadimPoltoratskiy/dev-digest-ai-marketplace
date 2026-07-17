@@ -1,0 +1,90 @@
+name: release-on-main
+
+# Closes the release loop for merges to main. For every plugin declared in
+# marketplace.json whose {name}--v{version} tag does not yet exist, this creates that
+# tag at the merge commit and publishes a GitHub Release from the plugin's CHANGELOG.
+# So the flow is: bump a plugin's version in a PR (e.g. via `scripts/release.mjs`),
+# merge to main, and the release is cut automatically. Plugins whose version is
+# unchanged already have their tag and are skipped — that is why an infra-only merge
+# (no version bump) produces no release.
+#
+# Self-contained on purpose: a tag pushed with the default GITHUB_TOKEN does NOT
+# trigger tag-listening workflows, so we do not rely on release.yml here — we create
+# both the tag and the release in this job. release.yml remains the path for tags
+# pushed by a human/PAT (manual and canary/promote flows).
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-on-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # need full history + all tags to detect version bumps
+
+      - name: Tag & release bumped plugins
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --quiet
+
+          MK=.claude-plugin/marketplace.json
+          notes_of() { # $1=changelog file, $2=version -> section body on stdout
+            awk -v v="## [$2]" '
+              index($0, v) == 1 { f = 1; print; next }
+              f && /^## / { f = 0 }
+              f { print }
+            ' "$1"
+          }
+
+          # Pass 1: validate every plugin that needs a tag before pushing anything,
+          # so a missing CHANGELOG section fails the run without leaving partial tags.
+          pending=()
+          while IFS=$'\t' read -r name version source; do
+            tag="${name}--v${version}"
+            if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null 2>&1; then
+              echo "skip ${tag} (already released)"
+              continue
+            fi
+            file="${source#./}/CHANGELOG.md"
+            if [ ! -f "$file" ]; then
+              echo "::error::${name}: no CHANGELOG at ${file}"; exit 1
+            fi
+            if [ -z "$(notes_of "$file" "$version")" ]; then
+              echo "::error::${name}: version bumped to ${version} but no '## [${version}]' section in ${file}"; exit 1
+            fi
+            pending+=("${name}|${version}|${file}")
+          done < <(jq -r '.plugins[] | [.name, .version, .source] | @tsv' "$MK")
+
+          if [ ${#pending[@]} -eq 0 ]; then
+            echo "No version bumps to tag."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Pass 2: tag + release each pending plugin at the current (merge) commit.
+          for entry in "${pending[@]}"; do
+            IFS='|' read -r name version file <<< "$entry"
+            tag="${name}--v${version}"
+            notes_of "$file" "$version" > release-notes.md
+            git tag -a "$tag" -m "${name} v${version}"
+            git push origin "$tag"
+            gh release create "$tag" \
+              --title "${name} v${version}" \
+              --notes-file release-notes.md \
+              --verify-tag
+            echo "released ${tag}"
+          done
