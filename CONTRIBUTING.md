@@ -23,9 +23,13 @@ explanations** — the rules are written down. Start here, then follow
 
 ```
 node scripts/build-index.mjs --check     # manifests, unique names, deps, secrets/paths
-node scripts/build-index.mjs             # build the index
-cd site && python3 -m http.server 8000   # spot-check your plugin in the catalog
+node scripts/release.mjs --check         # release channels: ledger <-> manifests are consistent
+node scripts/serve.mjs                   # build the index + serve the catalog at http://localhost:8000
 ```
+
+`serve.mjs` (zero-dependency, no `python3` needed) rebuilds `site/index.json` and serves the
+catalog. Add `--watch` to rebuild the index automatically as you edit plugins, or `--port <n>`
+to change the port. Spot-check your plugin's page, contents, and version there.
 
 Also: install the plugin into a real project and exercise each new artifact once, and
 confirm `/plugin update` picks up a version bump.

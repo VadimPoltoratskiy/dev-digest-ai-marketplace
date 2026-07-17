@@ -105,6 +105,23 @@ catch (e) { fail(`marketplace.json is not valid JSON: ${e.message}`); done(); }
 
 const declaredNames = new Set((marketplace.plugins || []).map((p) => p.name));
 
+// ---------- load channel ledger ----------
+// .claude-plugin/channels.json records release state: the live blue-green color, the
+// green/blue version pins, and any canary (pre-release) pins. scripts/release.mjs owns it.
+const chPath = join(ROOT, ".claude-plugin", "channels.json");
+let channels = { stable: { live: "green", green: {}, blue: {} }, canary: {} };
+if (existsSync(chPath)) {
+  try { channels = JSON.parse(read(chPath)); }
+  catch (e) { fail(`channels.json is not valid JSON: ${e.message}`); }
+}
+const stable = channels.stable || {};
+const liveColor = stable.live;
+if (!["green", "blue"].includes(liveColor)) fail(`channels.json: stable.live must be "green" or "blue"`);
+const livePins = (liveColor && stable[liveColor]) || {};
+const canaryPins = channels.canary || {};
+for (const name of Object.keys(canaryPins))
+  if (!declaredNames.has(name)) fail(`channels.json: canary references unknown plugin "${name}"`);
+
 // ---------- secret / path scanners ----------
 const SECRET_PATTERNS = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, "private key"],
@@ -202,6 +219,16 @@ for (const entry of marketplace.plugins || []) {
     if (!declaredNames.has(depPluginName(dep)))
       fail(`${pluginName}: dependency "${dep}" is not a plugin in this marketplace`);
 
+  // Channel-ledger consistency: the live pin must match both manifests.
+  const livePin = livePins[pluginName];
+  if (liveColor) {
+    if (!livePin) fail(`${pluginName}: no pin in channels.stable.${liveColor}`);
+    else {
+      if (mf.version !== livePin) fail(`${pluginName}: plugin.json version ${mf.version} != live pin ${livePin}`);
+      if (entry.version && entry.version !== livePin) fail(`${pluginName}: marketplace.json version ${entry.version} != live pin ${livePin}`);
+    }
+  }
+
   const author = (mf.author && mf.author.name) || (marketplace.owner && marketplace.owner.name) || "";
   const keywords = mf.keywords || entry.keywords || [];
 
@@ -222,6 +249,7 @@ for (const entry of marketplace.plugins || []) {
     version: `v${mf.version}`, rawVersion: mf.version, updated,
     compatibility: mf.compatibility || "", installText: `/plugin install ${pluginName}@${MARKETPLACE}`,
     githubUrl: `${REPO}/tree/main/plugins/${pluginName}`,
+    channel: "stable", canaryVersion: canaryPins[pluginName] || "",
     bodyText: readme.join(" "), readme, changelog, deps: mf.dependencies || [], counts, invocation: "",
   };
   plugins[pluginName] = pluginEntry;
@@ -247,6 +275,7 @@ releases.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
 const index = {
   marketplace: { name: MARKETPLACE, repo: REPO, generatedAt: new Date().toISOString() },
+  channels: { live: liveColor, canary: canaryPins },
   entries, plugins, releases,
 };
 

@@ -37,8 +37,10 @@ When a released plugin version is found to be unsafe (leaks data, runs destructi
 commands, ships a secret, or grants unexpected access):
 
 1. **Contain.** A maintainer (see CODEOWNERS) opens a `SECURITY` issue and immediately
-   yanks the bad version — see the yank/rollback procedure in
-   [RELEASES.md](./RELEASES.md#yank--rollback). Users pin to the last known-good version.
+   yanks the bad version by running the **`rollback` workflow** (Actions → *rollback*), or
+   `node scripts/release.mjs rollback <plugin> --delete-tag` locally — see the yank/rollback
+   procedure in [RELEASES.md](./RELEASES.md#yank--rollback). Rollback restores the last known-good
+   content from its tag; the blue pin makes the target unambiguous.
 2. **Fix forward.** Land the fix and publish a new **PATCH** (or **MAJOR** if the fix is
    breaking). Never re-publish the same version number with different content.
 3. **Disclose.** Add a `CHANGELOG.md` entry describing the issue, affected versions, and

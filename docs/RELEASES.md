@@ -31,12 +31,14 @@ The heading pattern is `## [<version>] - <YYYY-MM-DD>`. The date is what the sit
 
 ## Tags
 
-Releases are tagged per plugin: `<plugin-name>-v<version>`, e.g.
-`sdd-engineering-v1.1.0`. Tag the commit that bumps the version and updates the CHANGELOG.
+Releases are tagged per plugin: `<plugin-name>--v<version>` (a **double dash** before `v`), e.g.
+`sdd-engineering--v1.1.0`. This is the convention the `release` workflow and `scripts/release.mjs`
+both rely on — the tag is the immutable pointer to the exact commit users install, and rollback
+restores content *from* it. Tag the commit that bumps the version and updates the CHANGELOG.
 
 ```
-git tag sdd-engineering-v1.1.0
-git push origin sdd-engineering-v1.1.0
+git tag sdd-engineering--v1.1.0
+git push origin sdd-engineering--v1.1.0
 ```
 
 ## Dependencies & version constraints
@@ -59,6 +61,51 @@ ranges in the same release. Shared skills and cross-agent dispatches are referen
 `plugin:artifact` namespace; `node scripts/preload-smoke.mjs` verifies every such reference
 resolves against the declared dependencies before release.
 
+## Release channels, canary, and blue-green
+
+Release state is recorded in **`.claude-plugin/channels.json`** — the *ledger* — and every change
+to it goes through **`scripts/release.mjs`** (never edit versions by hand). The ledger tracks:
+
+```jsonc
+{
+  "stable": {
+    "live": "green",                         // which color the stable channel serves
+    "green": { "sdd-engineering": "1.1.0", … },  // currently promoted pins
+    "blue":  { "sdd-engineering": "1.0.0", … }   // previous known-good — the rollback target
+  },
+  "canary": { "sdd-engineering": "1.2.0-rc.1" }  // sparse: only plugins in pre-release
+}
+```
+
+CI enforces the invariant `stable[live]` pin == `plugin.json` version == `marketplace.json` version
+for every plugin (`node scripts/release.mjs --check`, wired into `site-build`). Inspect state with
+`node scripts/release.mjs status`.
+
+### Canary (opt-in pre-releases)
+
+Canary versions live on a dedicated **`canary` git branch**, published by the `canary` workflow
+(`node scripts/release.mjs canary <plugin> <version>`, e.g. `1.2.0-rc.1`). Users opt in by adding
+the marketplace at that branch — **stable installs are untouched**:
+
+```
+/plugin marketplace add VadimPoltoratskiy/dev-digest-ai-marketplace@canary
+```
+
+They then get the pre-release on the next `/plugin update`. The catalog site badges any plugin with
+a live canary.
+
+### Blue-green promote (and instant rollback)
+
+Promoting a soaked candidate to stable is a **blue-green flip**:
+
+```
+node scripts/release.mjs promote sdd-engineering   # green→blue (save known-good), candidate→green, live=green
+```
+
+The outgoing known-good pins are preserved as **blue**, so a rollback is just re-pointing to blue —
+no scramble to reconstruct the last good state. Commit the change, then tag the release
+(`git tag sdd-engineering--v1.1.0 && git push origin sdd-engineering--v1.1.0`).
+
 ## `marketplace update` vs `plugin update`
 
 These are different operations — know which one you need:
@@ -74,14 +121,28 @@ changes), then `plugin update <name>` for each plugin you use.
 
 ## Yank / rollback
 
-To pull a bad version (see [SECURITY.md](./SECURITY.md#response-to-a-dangerous-release)):
+Rollback is scripted and CI-triggerable (see
+[SECURITY.md](./SECURITY.md#response-to-a-dangerous-release)). Because a version here is a git tag,
+rollback restores the plugin's **content** from the known-good tag — not just the version number.
 
-1. Revert the plugin's `version` in `plugin.json` and `marketplace.json` to the last
-   known-good number, or land a superseding PATCH — never re-publish a version number with
-   different content.
-2. Delete the bad tag if one was pushed: `git push origin :refs/tags/<plugin>-v<bad>`.
-3. Announce in the plugin `CHANGELOG.md` and tell users to
-   `/plugin update <name>@dev-digest-ai-marketplace` (or pin to the good version).
+**Push-button (preferred):** run the **`rollback`** workflow (Actions → *rollback* →
+*Run workflow*) with the plugin name, an optional target version (blank = the blue pin), and whether
+to delete the bad tag. It runs the CLI, regenerates the index, and opens a PR to review and merge.
+
+**Local / manual:**
+
+```
+node scripts/release.mjs rollback sdd-engineering            # revert to the blue (previous) pin
+node scripts/release.mjs rollback sdd-engineering 1.0.3      # revert to an explicit known-good version
+node scripts/release.mjs rollback sdd-engineering --delete-tag   # …and delete the bad local tag
+```
+
+This restores `plugins/<plugin>` from the `<plugin>--v<target>` tag, reconciles the version in
+`plugin.json`/`marketplace.json`/the ledger, and prepends a "Yanked … reverted to …" CHANGELOG note.
+Then commit and push; for a tag already on the remote, delete it with
+`git push origin :refs/tags/<plugin>--v<bad>`. Never re-publish a version number with different
+content — roll back to a good version or land a superseding PATCH. Announce in the plugin
+`CHANGELOG.md` and tell users to `/plugin update <name>@dev-digest-ai-marketplace`.
 
 ## Who can release
 
