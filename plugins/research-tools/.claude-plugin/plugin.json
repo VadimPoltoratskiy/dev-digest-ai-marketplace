@@ -1,0 +1,14 @@
+{
+  "name": "research-tools",
+  "version": "1.0.0",
+  "description": "Read-only research agents that gather grounded context before specs and plans: a Researcher that cites codebase and web sources, plus Brainstorm (solution options) and Doc Writer companions.",
+  "author": {
+    "name": "Vadym Poltoratskyi",
+    "url": "https://github.com/VadimPoltoratskiy"
+  },
+  "homepage": "https://github.com/VadimPoltoratskiy/dev-digest-ai-marketplace/tree/main/plugins/research-tools",
+  "license": "MIT",
+  "keywords": ["research", "web", "codebase", "investigation", "brainstorm", "docs"],
+  "compatibility": "Claude Code >= 2.0",
+  "dependencies": ["engineering-paved-path@^1.0.0"]
+}
