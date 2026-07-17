@@ -142,7 +142,10 @@
         <div class="body">
           <div style=${{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "9px" }}>
             <span class="kind-tag" style=${kindTagStyle(e.kind)}>${e.kind}</span>
-            <span class="mono faint" style=${{ fontSize: "12px" }}>${e.version}</span>
+            <span style=${{ display: "flex", alignItems: "center", gap: "6px" }}>
+              ${e.canaryVersion ? html`<span class="kind-tag" style=${kindTagStyle("command")}>canary ${e.canaryVersion}</span>` : null}
+              <span class="mono faint" style=${{ fontSize: "12px" }}>${e.version}</span>
+            </span>
           </div>
           <div class="title" onClick=${() => openEntry(e)}>${e.displayName}</div>
           <p class="desc">${e.description}</p>
@@ -336,6 +339,8 @@
             <div style=${{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <h1 style=${{ fontSize: "26px", fontWeight: 700, margin: 0, letterSpacing: "-.02em" }}>${p.displayName}</h1>
               <span class="kind-tag" style=${kindTagStyle("plugin")}>v${p.rawVersion}</span>
+              <span class="kind-tag" style=${kindTagStyle("skill")}>${p.channel || "stable"}</span>
+              ${p.canaryVersion ? html`<span class="kind-tag" style=${kindTagStyle("command")}>canary ${p.canaryVersion}</span>` : null}
               ${p.compatibility ? html`<span class="kind-tag" style=${kindTagStyle("skill")}>✓ ${p.compatibility}</span>` : null}
             </div>
             <p class="muted" style=${{ margin: "8px 0 0", maxWidth: "600px" }}>${p.description}</p>
@@ -467,6 +472,7 @@
         ["1", "Add the marketplace as a source", "Register the catalog repository in your Claude Code.", `/plugin marketplace add VadimPoltoratskiy/${mk}`],
         ["2", "Install a plugin", "Install a specific plugin by name from this marketplace.", `/plugin install sdd-engineering@${mk}`],
         ["3", "Keep it updated", "Periodically refresh the source list and the plugins.", `/plugin marketplace update`],
+        ["4", "Opt into canary (optional)", "Track the canary branch to get pre-release versions early. Stable installs are unaffected.", `/plugin marketplace add VadimPoltoratskiy/${mk}@canary`],
       ];
       return html`<main style=${{ maxWidth: "720px" }}>
         <button style=${{ background: "none", border: "none", color: "var(--text-dim)", cursor: "pointer", fontSize: "13px", padding: 0, marginBottom: "18px" }}

@@ -1,0 +1,80 @@
+name: rollback
+
+# Push-button rollback: revert a plugin to a known-good version and open a PR with the change.
+# Automates the "response to a dangerous release" flow in docs/SECURITY.md. The rollback restores
+# the plugin's content from its git tag (behavior, not just the version number), records the yank
+# in the CHANGELOG, and — when requested — deletes the bad tag.
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "Plugin name (e.g. sdd-engineering)"
+        required: true
+        type: string
+      version:
+        description: "Known-good target version. Leave blank to roll back to the blue (previous) pin."
+        required: false
+        type: string
+      delete_tag:
+        description: "Also delete the bad tag (local + remote)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Run rollback
+        id: run
+        run: |
+          set -euo pipefail
+          # The version live *before* rollback is the "bad" one we may need to delete on the remote.
+          BAD=$(node -e "const m=require('./.claude-plugin/marketplace.json');const p=m.plugins.find(x=>x.name==='${{ inputs.plugin }}');process.stdout.write(p?p.version:'')")
+          echo "bad_tag=${{ inputs.plugin }}--v${BAD}" >> "$GITHUB_OUTPUT"
+          ARGS="rollback '${{ inputs.plugin }}'"
+          if [ -n "${{ inputs.version }}" ]; then ARGS="$ARGS '${{ inputs.version }}'"; fi
+          if [ "${{ inputs.delete_tag }}" = "true" ]; then ARGS="$ARGS --delete-tag"; fi
+          eval "node scripts/release.mjs $ARGS"
+          node scripts/release.mjs --check
+          node scripts/build-index.mjs
+
+      - name: Delete bad tag on remote
+        if: ${{ inputs.delete_tag }}
+        run: |
+          # release.mjs already deleted the local tag; remove it from the remote too (best-effort).
+          git push origin ":refs/tags/${{ steps.run.outputs.bad_tag }}" || echo "remote tag already absent"
+
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          BRANCH="rollback/${{ inputs.plugin }}-$(date +%s)"
+          git checkout -b "$BRANCH"
+          git add -A
+          git commit -m "rollback: ${{ inputs.plugin }} to known-good version"
+          git push origin "$BRANCH"
+          gh pr create \
+            --title "Rollback: ${{ inputs.plugin }}" \
+            --body "Automated rollback of \`${{ inputs.plugin }}\`${{ inputs.version && format(' to {0}', inputs.version) || ' to the previous (blue) pin' }}. Content restored from the target tag; CHANGELOG updated. Review and merge to publish." \
+            --base main --head "$BRANCH"

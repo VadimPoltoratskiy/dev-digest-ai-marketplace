@@ -1,0 +1,58 @@
+name: canary
+
+# Publish a plugin pre-release to the `canary` channel. Opt-in users who added the marketplace at
+# the canary branch (`/plugin marketplace add <owner>/<repo>@canary`) pick it up on the next
+# `/plugin update`. Stable installs are untouched. Promote a soaked canary to stable via
+# `node scripts/release.mjs promote <plugin>` in a normal PR.
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "Plugin name (e.g. sdd-engineering)"
+        required: true
+        type: string
+      version:
+        description: "Pre-release version (e.g. 1.1.0-rc.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Build canary release
+        run: |
+          set -euo pipefail
+          # Bumps the plugin's manifests + CHANGELOG to the pre-release version and records the
+          # canary pin. The canary branch intentionally runs ahead of stable[live]; it delivers
+          # plugins to opt-in users and does NOT serve the Pages site, so the index is not rebuilt
+          # here (build-index enforces manifest == stable[live], which the canary branch breaks by
+          # design). The site badge is driven by channels.canary on main.
+          node scripts/release.mjs canary "${{ inputs.plugin }}" "${{ inputs.version }}"
+
+      - name: Publish to canary branch
+        run: |
+          set -euo pipefail
+          # Rebuild the canary branch from the current main + these canary changes. The canary
+          # channel is a moving pre-release pointer, so a force update is expected.
+          git checkout -B canary
+          git add -A
+          git commit -m "canary: ${{ inputs.plugin }} ${{ inputs.version }}"
+          git push --force origin canary
